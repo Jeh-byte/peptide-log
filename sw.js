@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever any app file changes so phones pick up the update.
-const VERSION = 'peptide-log-v22';
+const VERSION = 'peptide-log-v23';
 const FILES = [
   './',
   './index.html',

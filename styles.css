@@ -270,7 +270,8 @@ dialog p { margin: 0 0 10px; }
 }
 .cal-day.today { border-color: var(--accent); border-width: 2px; }
 .cal-day.sel { background: var(--accent-soft); border-color: var(--accent); }
-.cal-day.future { opacity: .4; }
+.cal-day.future { border-style: dashed; color: var(--muted); }
+.cal-dots.due i { background: transparent; border: 1.5px solid var(--accent); width: 5px; height: 5px; }
 .cal-num { font-size: 12px; font-weight: 600; align-self: flex-start; }
 .cal-mood { font-size: 16px; line-height: 1.1; }
 .cal-dots { position: absolute; left: 3px; right: 3px; bottom: 4px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; line-height: 1; }

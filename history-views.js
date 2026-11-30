@@ -40,12 +40,15 @@ function weightOn(k, unit) {
 const shortDate = (k) => keyDate(k).toLocaleDateString([], { day: 'numeric', month: 'short' });
 
 // ---------- calendar ----------
+// Future days show what's scheduled (hollow dots), up to a year ahead.
+const CAL_MONTHS_AHEAD = 12;
+const CAL_MAX_MONTH = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + CAL_MONTHS_AHEAD); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 function renderCalendar() {
   const today = todayKey();
   const month = state.calMonth || today.slice(0, 7);
   const [Y, M] = month.split('-').map(Number);
   $('calTitle').textContent = new Date(Y, M - 1, 1).toLocaleDateString([], { month: 'long', year: 'numeric' });
-  $('calNext').disabled = month >= today.slice(0, 7);
+  $('calNext').disabled = month >= CAL_MAX_MONTH();
 
   const counts = {}, peps = {};
   for (const e of state.entries) {
@@ -60,12 +63,15 @@ function renderCalendar() {
   let html = weekdays.map((w) => `<div class="cal-wd" aria-hidden="true">${esc(w)}</div>`).join('') + '<div></div>'.repeat(lead);
   for (let d = 1; d <= days; d++) {
     const k = `${month}-${String(d).padStart(2, '0')}`;
-    const n = counts[k] || 0, np = peps[k]?.size || 0;
-    const face = faceFor(checkinFor(k)?.mood);
-    const pepNames = np ? [...peps[k]].map((id) => state.peptides.find((p) => p.id === id)?.name || 'peptide').sort() : [];
-    const label = `${keyDate(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}: ${n} dose${n === 1 ? '' : 's'}${np ? ` (${pepNames.join(', ')})` : ''}${face ? `, mood ${face[2]}` : ''}`;
-    // one dot per peptide taken that day, up to 6, then "+"
-    const dots = np ? `<span class="cal-dots" aria-hidden="true">${'<i></i>'.repeat(Math.min(np, 6))}${np > 6 ? '<b>+</b>' : ''}</span>` : '';
+    const fut = k > today;
+    const due = fut ? dueOn(k) : [];
+    const dueIds = [...new Set(due.map((x) => x.it.peptideId))];
+    const n = fut ? due.length : counts[k] || 0, np = fut ? dueIds.length : peps[k]?.size || 0;
+    const face = fut ? null : faceFor(checkinFor(k)?.mood);
+    const pepNames = np ? (fut ? dueIds : [...peps[k]]).map((id) => state.peptides.find((p) => p.id === id)?.name || 'peptide').sort() : [];
+    const label = `${keyDate(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}: ${n} dose${n === 1 ? '' : 's'}${fut ? ' due' : ''}${np ? ` (${pepNames.join(', ')})` : ''}${face ? `, mood ${face[2]}` : ''}`;
+    // one dot per peptide taken that day (hollow = scheduled, for future days), up to 6, then "+"
+    const dots = np ? `<span class="cal-dots${fut ? ' due' : ''}" aria-hidden="true">${'<i></i>'.repeat(Math.min(np, 6))}${np > 6 ? '<b>+</b>' : ''}</span>` : '';
     html += `<button type="button" class="cal-day${k === today ? ' today' : ''}${k === state.calDay ? ' sel' : ''}${k > today ? ' future' : ''}" data-day="${k}" aria-label="${esc(label)}" aria-pressed="${k === state.calDay}">
       <span class="cal-num">${d}</span>
       <span class="cal-mood" aria-hidden="true">${face ? face[1] : ''}</span>
@@ -78,6 +84,17 @@ function renderCalendar() {
 function renderCalDetail() {
   const k = state.calDay;
   if (!k) { $('calDetail').innerHTML = `<p class="subtle-p">Tap a day to see the details.</p>`; return; }
+  if (k > todayKey()) {
+    const due = dueOn(k);
+    $('calDetail').innerHTML = `
+      <div class="day-h">${esc(dayLabel(k))}</div>
+      ${due.map((d) => `<div class="card compact due-card">
+        <div class="line1"><span>${capDot(pepName(d.it.peptideId))}${esc(pepName(d.it.peptideId))}</span><span class="time">${esc(fmtTime(d.it.time))}</span></div>
+        <div class="line2">${esc([itemText(withDraw(d.it)), d.s.name].filter(Boolean).join(' · '))}</div></div>`).join('')
+        || '<p class="subtle-p">Nothing scheduled on this day.</p>'}
+      ${k <= shiftDay(todayKey(), MAX_AHEAD) ? '<button type="button" class="btn ghost small" id="calOpenDay">Open this day</button>' : ''}`;
+    return;
+  }
   const names = Object.fromEntries(state.peptides.map((p) => [p.id, p.name]));
   const doses = state.entries.filter((e) => dayKey(e.takenAt) === k).sort((a, b) => a.takenAt.localeCompare(b.takenAt));
   const c = checkinFor(k);
@@ -99,14 +116,14 @@ function renderCalDetail() {
 }
 $('calGrid').addEventListener('click', (e) => {
   const b = e.target.closest('.cal-day');
-  if (!b || b.classList.contains('future')) return;
+  if (!b) return;
   state.calDay = state.calDay === b.dataset.day ? null : b.dataset.day;
   renderCalendar();
 });
 $('calDetail').addEventListener('click', (e) => {
-  const c = e.target.closest('.card');
+  const c = e.target.closest('.card[data-id]');
   if (c) { editEntry(c.dataset.id); return; }
-  if (e.target.closest('#calEditFeel')) {
+  if (e.target.closest('#calEditFeel, #calOpenDay')) {
     state.feelDay = state.calDay === todayKey() ? null : state.calDay;
     show('log');
     renderToday();
